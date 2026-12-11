@@ -1,0 +1,57 @@
+name: Build IPA (unsigned, SideStore)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+env:
+  AGY_COMMIT: c961561927bca250e9c90a847e158fcbab6879d5
+  BEEWARE_TAG: 3.13-b13
+  BEEWARE_TARBALL: Python-3.13-iOS-support.b13.tar.gz
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch AGY-Tavern upstream (MIT, pinned commit)
+        run: |
+          git clone https://github.com/qq836629074/AGY-Tavern.git vendor/agy-tavern
+          git -C vendor/agy-tavern checkout $AGY_COMMIT
+      - name: Download BeeWare embedded CPython for iOS
+        run: |
+          mkdir -p Vendor
+          curl -L -o /tmp/python-ios.tar.gz \
+            https://github.com/beeware/Python-Apple-support/releases/download/$BEEWARE_TAG/$BEEWARE_TARBALL
+          tar -xzf /tmp/python-ios.tar.gz -C Vendor
+          ls Vendor/Python.xcframework
+          # module map so Swift can `import Python`
+          for slice in Vendor/Python.xcframework/ios-arm64 Vendor/Python.xcframework/ios-arm64_x86_64-simulator; do
+            if [ -d "$slice/Python.framework/Headers" ] && [ ! -f "$slice/Python.framework/Headers/module.modulemap" ]; then
+              printf 'module Python {\n  umbrella header "Python.h"\n  export *\n}\n' \
+                > "$slice/Python.framework/Headers/module.modulemap"
+            fi
+          done
+      - name: Prepare bundle resources
+        run: python3 scripts/prepare_bundle.py
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build unsigned app
+        run: |
+          xcodebuild -project Tavern.xcodeproj -scheme Tavern \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "*.app" -path "*Release-iphoneos*" | head -1)
+          echo "app: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry tavern-agy.ipa Payload
+          ls -lh tavern-agy.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tavern-agy-ipa
+          path: tavern-agy.ipa
