@@ -1,0 +1,9 @@
+vendor/
+Vendor/
+build/
+Payload/
+*.ipa
+Tavern.xcodeproj/
+Tavern/Resources/agy/
+Tavern/Resources/python-home/
+__pycache__/
