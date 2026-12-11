@@ -9,7 +9,7 @@ env:
   BEEWARE_TARBALL: Python-3.13-iOS-support.b13.tar.gz
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Fetch AGY-Tavern upstream (MIT, pinned commit)
